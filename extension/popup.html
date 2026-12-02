@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PhishGuard - Chrome Extension</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <!-- Header -->
+    <header class="header">
+      <div class="badge-tag">Chrome Extension &bull; MV3</div>
+      <h1>PhishGuard</h1>
+      <p class="subtitle">Random Forest, SHAP &amp; Threat Intel Scanner</p>
+    </header>
+
+    <!-- Main Card -->
+    <main class="scanner-card">
+      <!-- Active Tab URL Section -->
+      <div class="url-section">
+        <span class="input-label">Current Webpage URL (Offline Inspection)</span>
+        <div id="currentUrlBox" class="url-box" title="Active tab URL">
+          Reading active tab URL...
+        </div>
+      </div>
+
+      <!-- Scan Button -->
+      <button type="button" id="scanPageBtn" class="btn btn-primary" disabled>
+        Scan This Page
+      </button>
+
+      <!-- Loading State -->
+      <div id="loadingState" class="state-container hidden">
+        <div class="spinner"></div>
+        <p class="loading-text">Running ML, SHAP &amp; Threat Intelligence...</p>
+        <span class="loading-subtext">Zero requests to target site &bull; Local backend</span>
+      </div>
+
+      <!-- Error / Notice State -->
+      <div id="errorState" class="state-container error-card hidden">
+        <div class="error-icon">&#9888;</div>
+        <div class="error-content">
+          <h4 id="errorTitle">Notice</h4>
+          <p id="errorMessage">Unable to scan this page.</p>
+        </div>
+      </div>
+
+      <!-- Results Container -->
+      <div id="resultsContainer" class="results-container hidden">
+        <!-- Combined Verdict Banner -->
+        <div id="verdictBanner" class="verdict-banner">
+          <div class="verdict-header">
+            <span class="verdict-label">Final Verdict</span>
+            <div id="verdictBadge" class="verdict-badge">SAFE</div>
+          </div>
+          <p id="verdictReason" class="verdict-reason"></p>
+
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <span class="metric-title">ML Lexical Risk</span>
+              <div class="risk-bar-container">
+                <div id="riskBarFill" class="risk-bar-fill" style="width: 0%;"></div>
+              </div>
+              <div id="riskScoreText" class="metric-value">0.0%</div>
+            </div>
+
+            <div class="metric-card">
+              <span class="metric-title">ML Confidence</span>
+              <div class="confidence-stats">
+                <div class="stat-row">
+                  <span>Phishing:</span>
+                  <strong id="phishConfidence">0.0%</strong>
+                </div>
+                <div class="stat-row">
+                  <span>Legitimate:</span>
+                  <strong id="legitConfidence">0.0%</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Threat Intelligence Section -->
+        <section class="ti-section">
+          <div class="ti-header">
+            <h3>Threat Intelligence</h3>
+            <span id="tiStatusBadge" class="ti-badge ti-neutral">UNKNOWN</span>
+          </div>
+          <div class="ti-source">Source: <strong id="tiSourceText">-</strong></div>
+          <p id="tiDetailsText" class="ti-details"></p>
+        </section>
+
+        <!-- SHAP Explanation Section -->
+        <section class="shap-section">
+          <div class="shap-header">
+            <h3>Top SHAP Explanations</h3>
+            <p class="shap-subtext">
+              <strong class="text-danger">(+)</strong> pushes ML risk higher;
+              <strong class="text-success">(&minus;)</strong> reduces ML risk.
+            </p>
+            <div class="baseline-tag">
+              Dataset Prior Base Value: <span id="shapBaseValue">50.01%</span>
+            </div>
+          </div>
+
+          <div id="shapList" class="shap-list">
+            <!-- Dynamically populated by popup.js -->
+          </div>
+        </section>
+      </div>
+
+      <!-- SQLite Recent Scan History -->
+      <section class="history-section">
+        <div class="history-header">
+          <h3>Recent Scans (SQLite)</h3>
+          <button type="button" id="refreshHistoryBtn" class="btn-mini">Refresh</button>
+        </div>
+        <div id="historyList" class="history-list">
+          <p class="history-empty">Loading recent scans...</p>
+        </div>
+      </section>
+
+      <!-- Academic & Safety Disclaimer -->
+      <footer class="disclaimer-banner">
+        <strong>Academic Notice:</strong>
+        Evaluates URL text offline via your local backend, threat feeds, and SQLite. This score is
+        <em>not proof of real-world safety or maliciousness</em>. Submitted URLs are never
+        fetched or visited.
+      </footer>
+    </main>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

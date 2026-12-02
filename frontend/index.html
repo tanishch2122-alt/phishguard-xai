@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PhishGuard - AI Phishing URL Detection & SHAP Explainer</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="header">
+      <div class="badge-tag">Academic Mini-Project Demo</div>
+      <h1>PhishGuard</h1>
+      <p class="subtitle">Explainable AI for Phishing URL Detection using Random Forest &amp; SHAP</p>
+    </header>
+
+    <!-- Scanner Card -->
+    <main class="scanner-card">
+      <form id="scanForm" class="scan-form">
+        <label for="urlInput" class="input-label">Enter URL to Inspect (Offline Analysis)</label>
+        <div class="input-group">
+          <input 
+            type="text" 
+            id="urlInput" 
+            name="url" 
+            placeholder="e.g. http://appleid.apple.com-verification-secure.com/login" 
+            autocomplete="off" 
+            spellcheck="false"
+            required
+          />
+          <button type="submit" id="scanBtn" class="btn btn-primary">
+            <span class="btn-text">Scan URL</span>
+          </button>
+        </div>
+      </form>
+
+      <!-- Quick Test Samples -->
+      <div class="samples-container">
+        <span class="samples-label">Quick Samples:</span>
+        <button type="button" class="btn-sample btn-phish" id="samplePhishBtn">
+          Sample Phishing Link
+        </button>
+        <button type="button" class="btn-sample btn-safe" id="sampleSafeBtn">
+          Sample Legitimate Link
+        </button>
+      </div>
+
+      <!-- Loading State -->
+      <div id="loadingState" class="state-container hidden">
+        <div class="spinner"></div>
+        <p class="loading-text">Extracting 16 lexical features and calculating SHAP contributions...</p>
+        <span class="loading-subtext">Zero network calls &bull; Analyzing URL text locally</span>
+      </div>
+
+      <!-- Error State -->
+      <div id="errorState" class="state-container error-card hidden">
+        <div class="error-icon">&#9888;</div>
+        <div class="error-content">
+          <h4 id="errorTitle">Scan Error</h4>
+          <p id="errorMessage">Unable to process the request.</p>
+        </div>
+      </div>
+
+      <!-- Results Container -->
+      <div id="resultsContainer" class="results-container hidden">
+        <!-- Verdict Banner -->
+        <div id="verdictBanner" class="verdict-banner">
+          <div class="verdict-header">
+            <span class="verdict-label">Prediction Result:</span>
+            <div id="verdictBadge" class="verdict-badge">SAFE</div>
+          </div>
+          
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <span class="metric-title">Phishing Risk Score</span>
+              <div class="risk-bar-container">
+                <div id="riskBarFill" class="risk-bar-fill" style="width: 0%;"></div>
+              </div>
+              <div id="riskScoreText" class="metric-value">0.0%</div>
+            </div>
+
+            <div class="metric-card">
+              <span class="metric-title">Model Confidence</span>
+              <div class="confidence-stats">
+                <div class="stat-row">
+                  <span>Phishing:</span>
+                  <strong id="phishConfidence">0.0%</strong>
+                </div>
+                <div class="stat-row">
+                  <span>Legitimate:</span>
+                  <strong id="legitConfidence">0.0%</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SHAP Explanation Section -->
+        <section class="shap-section">
+          <div class="shap-header">
+            <h3>Explainable AI (XAI) Feature Attribution</h3>
+            <p class="shap-subtext">
+              SHAP reveals exactly why the Random Forest arrived at this verdict. 
+              Features with <strong class="text-danger">(+)</strong> push risk higher; 
+              features with <strong class="text-success">(&minus;)</strong> reduce risk.
+            </p>
+            <div class="baseline-tag">
+              Dataset Prior Base Value: <span id="shapBaseValue">50.01%</span>
+            </div>
+          </div>
+
+          <div id="shapList" class="shap-list">
+            <!-- Dynamically populated by app.js -->
+          </div>
+        </section>
+      </div>
+
+      <!-- Academic & Safety Disclaimer -->
+      <footer class="disclaimer-banner">
+        <strong>Academic Demonstration Notice:</strong> 
+        PhishGuard evaluates static lexical and syntactic patterns of the URL string offline. 
+        The prediction score is a statistical machine learning estimate and is <em>not proof of real-world safety or maliciousness</em>. 
+        URLs submitted to this tool are strictly parsed in memory and are never fetched, visited, or resolved.
+      </footer>
+    </main>
+
+    <!-- Page Footer -->
+    <footer class="page-footer">
+      <p>PhishGuard &bull; 3rd-Year CSE Mini-Project &bull; Random Forest &amp; SHAP Explainer</p>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
