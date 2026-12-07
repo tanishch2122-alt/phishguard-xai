@@ -1,14 +1,16 @@
 /**
  * PhishGuard - Chrome Extension Popup Script (Manifest V3)
  * ---------------------------------------------------------
- * Connects to the local FastAPI backend (`POST /api/scan` and `GET /api/history`)
- * to display the combined ML + SHAP + Threat Intelligence verdict and SQLite history.
+ * Connects to the local FastAPI backend (`POST /api/scan`, `GET /api/history`,
+ * and `DELETE /api/history`) to display the ML + SHAP + Threat Intelligence
+ * verdict, risk level, and SQLite scan history.
  * Never visits, fetches, or opens scanned URLs.
  */
 
 const API_BASE_URL = "http://127.0.0.1:8000";
 const API_SCAN_URL = `${API_BASE_URL}/api/scan`;
 const API_HISTORY_URL = `${API_BASE_URL}/api/history?limit=5`;
+const API_CLEAR_HISTORY_URL = `${API_BASE_URL}/api/history`;
 
 // Human-friendly descriptions for the 16 extracted lexical features
 const FEATURE_DESCRIPTIONS = {
@@ -40,6 +42,7 @@ const errorMessage = document.getElementById("errorMessage");
 const resultsContainer = document.getElementById("resultsContainer");
 
 const verdictBadge = document.getElementById("verdictBadge");
+const riskLevelBadge = document.getElementById("riskLevelBadge");
 const verdictReason = document.getElementById("verdictReason");
 const riskBarFill = document.getElementById("riskBarFill");
 const riskScoreText = document.getElementById("riskScoreText");
@@ -54,7 +57,9 @@ const shapBaseValue = document.getElementById("shapBaseValue");
 const shapList = document.getElementById("shapList");
 
 const historyList = document.getElementById("historyList");
+const historyWarning = document.getElementById("historyWarning");
 const refreshHistoryBtn = document.getElementById("refreshHistoryBtn");
+const clearHistoryBtn = document.getElementById("clearHistoryBtn");
 
 let activeTabUrl = "";
 
@@ -132,6 +137,22 @@ refreshHistoryBtn.addEventListener("click", () => {
   loadScanHistory();
 });
 
+clearHistoryBtn.addEventListener("click", async () => {
+  historyWarning.classList.add("hidden");
+  try {
+    const response = await fetch(API_CLEAR_HISTORY_URL, { method: "DELETE" });
+    if (!response.ok) {
+      historyWarning.textContent = `Could not clear history (HTTP ${response.status}).`;
+      historyWarning.classList.remove("hidden");
+      return;
+    }
+    loadScanHistory();
+  } catch (err) {
+    historyWarning.textContent = "Start local backend to clear scan history.";
+    historyWarning.classList.remove("hidden");
+  }
+});
+
 /**
  * Sends the active tab URL text to the local FastAPI backend.
  */
@@ -141,6 +162,7 @@ scanPageBtn.addEventListener("click", async () => {
   }
 
   hideError();
+  historyWarning.classList.add("hidden");
   resultsContainer.classList.add("hidden");
   setLoading(true);
 
@@ -169,6 +191,12 @@ scanPageBtn.addEventListener("click", async () => {
     }
 
     renderResults(data);
+
+    if (data.history_saved === false && data.history_warning) {
+      historyWarning.textContent = data.history_warning;
+      historyWarning.classList.remove("hidden");
+    }
+
     loadScanHistory();
   } catch (err) {
     showError(
@@ -203,9 +231,17 @@ async function loadScanHistory() {
     scans.forEach((item) => {
       const row = document.createElement("div");
       row.className = "history-item";
-      const isPhish = item.final_verdict === "PHISHING";
-      const pillClass = isPhish ? "impact-phish" : "impact-safe";
-      const shortLabel = isPhish ? "PHISH" : "SAFE";
+      const verdict = item.final_verdict || "LEGITIMATE";
+
+      let pillClass = "impact-safe";
+      let shortLabel = "SAFE";
+      if (verdict === "PHISHING") {
+        pillClass = "impact-phish";
+        shortLabel = "PHISH";
+      } else if (verdict === "SUSPICIOUS") {
+        pillClass = "impact-susp";
+        shortLabel = "SUSP";
+      }
 
       row.innerHTML = `
         <span class="history-url" title="${escapeHtml(item.url)}">${escapeHtml(item.url)}</span>
@@ -222,32 +258,43 @@ async function loadScanHistory() {
 }
 
 /**
- * Renders combined verdict, Threat Intelligence, ML risk, and top 5 SHAP features.
+ * Renders combined verdict (PHISHING / SUSPICIOUS / LEGITIMATE), risk level,
+ * Threat Intelligence, ML risk, and top 5 SHAP features.
  */
 function renderResults(data) {
-  const finalIsPhishing =
-    typeof data.final_is_phishing === "boolean" ? data.final_is_phishing : data.is_phishing;
-  const riskScore = data.risk_score;
+  const verdict = data.final_verdict || (data.is_phishing ? "PHISHING" : "LEGITIMATE");
+  const riskLevel = data.risk_level || (verdict === "PHISHING" ? "HIGH" : verdict === "SUSPICIOUS" ? "MEDIUM" : "LOW");
+  const mlScore = typeof data.ml_risk_score === "number" ? data.ml_risk_score : data.risk_score;
 
-  if (finalIsPhishing) {
+  // 1. Distinct display for PHISHING vs SUSPICIOUS vs LEGITIMATE
+  if (verdict === "PHISHING") {
     verdictBadge.textContent = "PHISHING DETECTED";
     verdictBadge.className = "verdict-badge badge-phishing";
+    riskLevelBadge.textContent = `${riskLevel} RISK`;
+    riskLevelBadge.className = "risk-level-pill risk-high";
+  } else if (verdict === "SUSPICIOUS") {
+    verdictBadge.textContent = "SUSPICIOUS";
+    verdictBadge.className = "verdict-badge badge-suspicious";
+    riskLevelBadge.textContent = `${riskLevel} RISK`;
+    riskLevelBadge.className = "risk-level-pill risk-medium";
   } else {
     verdictBadge.textContent = "LEGITIMATE";
     verdictBadge.className = "verdict-badge badge-legitimate";
+    riskLevelBadge.textContent = `${riskLevel} RISK`;
+    riskLevelBadge.className = "risk-level-pill risk-low";
   }
 
   verdictReason.textContent = data.verdict_reason || "";
 
-  // Color ML bar by raw ML risk score
+  // 2. ML Lexical Risk & Confidence (kept separate from Final Verdict)
   riskBarFill.className = data.is_phishing ? "risk-bar-fill bar-phish" : "risk-bar-fill bar-safe";
-  riskScoreText.textContent = `${riskScore.toFixed(1)}%`;
-  riskBarFill.style.width = `${Math.min(100, Math.max(0, riskScore))}%`;
+  riskScoreText.textContent = `${mlScore.toFixed(1)}%`;
+  riskBarFill.style.width = `${Math.min(100, Math.max(0, mlScore))}%`;
 
   phishConfidence.textContent = `${data.confidence.phishing.toFixed(1)}%`;
   legitConfidence.textContent = `${data.confidence.legitimate.toFixed(1)}%`;
 
-  // Threat Intelligence section
+  // 3. Threat Intelligence section (all 6 distinct states)
   if (data.threat_intel) {
     const ti = data.threat_intel;
     tiSourceText.textContent = ti.source || "Local Threat Intel";
@@ -256,16 +303,25 @@ function renderResults(data) {
     if (ti.status === "TRUSTED_DOMAIN") {
       tiStatusBadge.textContent = "TRUSTED DOMAIN";
       tiStatusBadge.className = "ti-badge ti-trusted";
+    } else if (ti.status === "CLEAN") {
+      tiStatusBadge.textContent = "CLEAN";
+      tiStatusBadge.className = "ti-badge ti-trusted";
     } else if (ti.status === "KNOWN_PHISHING") {
       tiStatusBadge.textContent = "KNOWN PHISHING";
       tiStatusBadge.className = "ti-badge ti-phishing";
+    } else if (ti.status === "SUSPICIOUS_REPUTATION") {
+      tiStatusBadge.textContent = "SUSPICIOUS REP";
+      tiStatusBadge.className = "ti-badge ti-neutral";
+    } else if (ti.status === "UNAVAILABLE") {
+      tiStatusBadge.textContent = "UNAVAILABLE";
+      tiStatusBadge.className = "ti-badge ti-neutral";
     } else {
-      tiStatusBadge.textContent = "NO FEED MATCH";
+      tiStatusBadge.textContent = "UNKNOWN";
       tiStatusBadge.className = "ti-badge ti-neutral";
     }
   }
 
-  // SHAP section
+  // 4. SHAP section
   shapBaseValue.textContent = `${data.base_value.toFixed(2)}%`;
   shapList.innerHTML = "";
 

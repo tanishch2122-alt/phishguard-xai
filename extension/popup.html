@@ -51,14 +51,17 @@
         <!-- Combined Verdict Banner -->
         <div id="verdictBanner" class="verdict-banner">
           <div class="verdict-header">
-            <span class="verdict-label">Final Verdict</span>
-            <div id="verdictBadge" class="verdict-badge">SAFE</div>
+            <div>
+              <span class="verdict-label">Final Verdict</span>
+              <span id="riskLevelBadge" class="risk-level-pill risk-low">LOW RISK</span>
+            </div>
+            <div id="verdictBadge" class="verdict-badge">LEGITIMATE</div>
           </div>
           <p id="verdictReason" class="verdict-reason"></p>
 
           <div class="metrics-grid">
             <div class="metric-card">
-              <span class="metric-title">ML Lexical Risk</span>
+              <span class="metric-title">ML Lexical Risk (Random Forest)</span>
               <div class="risk-bar-container">
                 <div id="riskBarFill" class="risk-bar-fill" style="width: 0%;"></div>
               </div>
@@ -114,8 +117,12 @@
       <section class="history-section">
         <div class="history-header">
           <h3>Recent Scans (SQLite)</h3>
-          <button type="button" id="refreshHistoryBtn" class="btn-mini">Refresh</button>
+          <div class="history-actions">
+            <button type="button" id="refreshHistoryBtn" class="btn-mini">Refresh</button>
+            <button type="button" id="clearHistoryBtn" class="btn-mini btn-mini-danger">Clear</button>
+          </div>
         </div>
+        <div id="historyWarning" class="history-warning hidden"></div>
         <div id="historyList" class="history-list">
           <p class="history-empty">Loading recent scans...</p>
         </div>
@@ -124,7 +131,7 @@
       <!-- Academic & Safety Disclaimer -->
       <footer class="disclaimer-banner">
         <strong>Academic Notice:</strong>
-        Evaluates URL text offline via your local backend, threat feeds, and SQLite. This score is
+        Evaluates URL text locally via your backend, threat feeds, and SQLite. This score is
         <em>not proof of real-world safety or maliciousness</em>. Submitted URLs are never
         fetched or visited.
       </footer>

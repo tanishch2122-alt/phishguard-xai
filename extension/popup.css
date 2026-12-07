@@ -160,6 +160,26 @@ body {
   border-color: var(--accent-cyan);
 }
 
+.btn-mini-danger:hover {
+  color: #fca5a5;
+  border-color: var(--danger-red);
+}
+
+.history-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.history-warning {
+  font-size: 0.7rem;
+  color: #fbbf24;
+  background: var(--warn-bg);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+}
+
 .hidden {
   display: none !important;
 }
@@ -276,10 +296,45 @@ body {
   border: 1px solid var(--danger-red);
 }
 
+.badge-suspicious {
+  background: var(--warn-bg);
+  color: #fbbf24;
+  border: 1px solid var(--warn-amber);
+}
+
 .badge-legitimate {
   background: var(--success-bg);
   color: var(--success-green);
   border: 1px solid var(--success-green);
+}
+
+.risk-level-pill {
+  display: inline-block;
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  margin-left: 6px;
+  text-transform: uppercase;
+}
+
+.risk-high {
+  background: var(--danger-bg);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.risk-medium {
+  background: var(--warn-bg);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.risk-low {
+  background: var(--success-bg);
+  color: #4ade80;
+  border: 1px solid rgba(16, 185, 129, 0.35);
 }
 
 .metrics-grid {
@@ -482,6 +537,12 @@ body {
   background: var(--danger-bg);
   color: #f87171;
   border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.impact-susp {
+  background: var(--warn-bg);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
 }
 
 .impact-safe {

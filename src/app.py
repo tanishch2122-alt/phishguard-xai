@@ -1,16 +1,20 @@
 """
 PhishGuard - FastAPI Backend
 ----------------------------
-Serves the machine learning inference and SHAP explainability API:
-- POST /api/scan : Accepts a URL string, runs safe offline lexical feature
-                   extraction, evaluates via the trained Random Forest model,
-                   and returns risk prediction + top 5 SHAP feature contributions.
-- GET /api/health : Returns system health and model readiness status.
+Serves the machine learning inference, SHAP explainability, Threat Intelligence,
+and SQLite scan history API:
+- POST /api/scan    : Accepts a URL string, runs offline lexical extraction,
+                      Random Forest + SHAP, and safe threat-intel checks, then
+                      saves history to local SQLite (`data/scan_history.db`).
+- GET /api/history  : Retrieves recent scan records from SQLite.
+- DELETE /api/history : Clears stored scan records from SQLite.
+- GET /api/health   : Returns system health, model, and database readiness.
 - Serves static frontend assets from `frontend/` directory.
 
 Safety Assurance:
-Zero external network calls, zero DNS resolutions, zero database dependencies.
-All URL inspections are performed 100% offline in-memory.
+PhishGuard analyzes URL text locally and NEVER visits, fetches, or opens
+submitted suspicious URLs. Optional VirusTotal lookups query only VirusTotal's
+API using the URL identifier when `VT_API_KEY` is configured.
 """
 
 import os
@@ -31,7 +35,7 @@ MODELS_DIR = os.path.join(BASE_DIR, "models")
 MODEL_PATH = os.path.join(MODELS_DIR, "best_model.joblib")
 
 sys.path.append(BASE_DIR)
-from src.database import get_recent_scans, init_db, save_scan
+from src.database import clear_history, get_recent_scans, init_db, save_scan
 from src.explain import PhishGuardExplainer
 from src.threat_intel import ThreatIntelChecker, compute_final_verdict
 
@@ -175,17 +179,24 @@ class ThreatIntelResult(BaseModel):
 class ScanResponse(BaseModel):
     """
     Schema for the complete URL scan response.
+    Keeps ML prediction, threat-intel status, and combined verdict clearly separated.
     """
     success: bool
-    scan_id: int
+    scan_id: Optional[int] = None
+    history_saved: bool = True
+    history_warning: Optional[str] = None
     url: str
-    prediction: str                      # ML model prediction: "PHISHING" or "LEGITIMATE"
-    is_phishing: bool                    # ML model flag
-    final_verdict: str                   # Combined ML + Threat Intel verdict
-    final_is_phishing: bool              # Combined flag
+    prediction: str                      # Backward-compatible alias of ml_prediction
+    ml_prediction: str                   # Random Forest prediction: "PHISHING" or "LEGITIMATE"
+    ml_risk_score: float                 # Random Forest phishing probability (0.0% to 100.0%)
+    is_phishing: bool                    # Random Forest flag
+    threat_intel_status: str             # KNOWN_PHISHING, SUSPICIOUS_REPUTATION, TRUSTED_DOMAIN, CLEAN, UNAVAILABLE, UNKNOWN
+    final_verdict: str                   # Combined verdict: "PHISHING", "SUSPICIOUS", or "LEGITIMATE"
+    final_is_phishing: bool              # True for PHISHING or SUSPICIOUS (backward compatibility)
+    risk_level: str                      # "HIGH" (PHISHING), "MEDIUM" (SUSPICIOUS), or "LOW" (LEGITIMATE)
     verdict_reason: str
     threat_intel: ThreatIntelResult
-    risk_score: float                    # Percentage from 0.0% to 100.0%
+    risk_score: float                    # Backward-compatible alias of ml_risk_score
     confidence: Dict[str, float]         # {"phishing": %, "legitimate": %}
     base_value: float                    # Average dataset prior (~50.01%)
     top_features: List[FeatureContribution]
@@ -199,6 +210,15 @@ class HistoryResponse(BaseModel):
     success: bool
     count: int
     scans: List[Dict[str, Any]]
+
+
+class ClearHistoryResponse(BaseModel):
+    """
+    Schema for clearing SQLite scan history.
+    """
+    success: bool
+    deleted_count: int
+    message: str
 
 
 class HealthResponse(BaseModel):
@@ -247,6 +267,26 @@ def scan_history(limit: int = Query(default=10, ge=1, le=50)):
         )
 
 
+@app.delete("/api/history", response_model=ClearHistoryResponse, tags=["History"])
+def delete_scan_history():
+    """
+    Clears all saved scan history records from the local SQLite database.
+    Does not affect the ML model or benchmark datasets.
+    """
+    try:
+        deleted = clear_history()
+        return ClearHistoryResponse(
+            success=True,
+            deleted_count=deleted,
+            message=f"Cleared {deleted} scan record(s) from SQLite history.",
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error clearing scan history: {str(e)}",
+        )
+
+
 @app.post("/api/scan", response_model=ScanResponse, tags=["Scanner"])
 def scan_url(request: ScanRequest):
     """
@@ -274,8 +314,12 @@ def scan_url(request: ScanRequest):
             ml_prediction=explanation["prediction"],
             ml_risk_score=phish_pct,
             threat_intel=ti_result,
+            url=request.url,
+            features=explanation["all_features"],
         )
-        final_is_phishing = final_verdict == "PHISHING"
+        final_is_phishing = final_verdict in ("PHISHING", "SUSPICIOUS")
+        risk_level_map = {"PHISHING": "HIGH", "SUSPICIOUS": "MEDIUM", "LEGITIMATE": "LOW"}
+        risk_level = risk_level_map.get(final_verdict, "MEDIUM")
 
         # 3. Format top-5 features with readable impact percentages
         formatted_top_features = []
@@ -304,26 +348,40 @@ def scan_url(request: ScanRequest):
                 }
             )
 
-        # 4. Persist scan record in SQLite
-        scan_id = save_scan(
-            url=request.url,
-            ml_prediction=explanation["prediction"],
-            ml_risk_score=phish_pct,
-            threat_intel_status=ti_result["status"],
-            threat_intel_source=ti_result["source"],
-            final_verdict=final_verdict,
-            verdict_reason=verdict_reason,
-            top_features=top_features_for_db,
-        )
+        # 4. Persist scan record in SQLite gracefully (never lose scan result on DB error)
+        scan_id: Optional[int] = None
+        history_saved = True
+        history_warning: Optional[str] = None
+        try:
+            scan_id = save_scan(
+                url=request.url,
+                ml_prediction=explanation["prediction"],
+                ml_risk_score=phish_pct,
+                threat_intel_status=ti_result["status"],
+                threat_intel_source=ti_result["source"],
+                final_verdict=final_verdict,
+                verdict_reason=verdict_reason,
+                top_features=top_features_for_db,
+            )
+        except Exception as db_exc:
+            history_saved = False
+            history_warning = f"Scan completed, but failed to save to SQLite history: {db_exc}"
+            print(f"[!] {history_warning}")
 
         return ScanResponse(
             success=True,
             scan_id=scan_id,
+            history_saved=history_saved,
+            history_warning=history_warning,
             url=request.url,
             prediction=explanation["prediction"],
+            ml_prediction=explanation["prediction"],
+            ml_risk_score=phish_pct,
             is_phishing=is_phishing,
+            threat_intel_status=ti_result["status"],
             final_verdict=final_verdict,
             final_is_phishing=final_is_phishing,
+            risk_level=risk_level,
             verdict_reason=verdict_reason,
             threat_intel=ThreatIntelResult(**ti_result),
             risk_score=phish_pct,
